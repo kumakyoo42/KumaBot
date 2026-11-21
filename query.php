@@ -80,9 +80,6 @@ class Query
                 }
             }
         }
-
-        if (empty($this->cmds))
-          $this->help('no commands given');
     }
 
     private function parseXML()
