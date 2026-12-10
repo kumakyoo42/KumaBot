@@ -11,6 +11,7 @@ class Query
 {
     static private $commands = array(
                                      'footsorted' => Page::CHECK_FOOTER_SORTED,
+                                     'headcleaned' => Page::CHECK_HEADER_CLEANED,
                                      'langtemp' => Page::CHECK_FOR_BROKEN_LANGS,
                                      'langsegs' => Page::CHECK_ORDER_OF_LANGS,
                                      'wrongtemp' => Page::CHECK_FOR_DISALLOWED_ITEMS_IN_LANGUAGES,
@@ -28,6 +29,8 @@ class Query
     public $disallowed_in_langs = array();
     public $mainheader_langs = array();
     public $unsorted_footer = array();
+    public $uncleaned_header = array();
+    public $unsorted_header = array();
 
     public function __construct($argv)
     {
@@ -140,6 +143,11 @@ class Query
 
         if (!$page->footer_sorted)
           $this->unsorted_footer[] = $word;
+
+        if ($page->header_sorted===false)
+          $this->uncleaned_header[] = $word;
+        else if ($page->header_sorted==='bot')
+          $this->unsorted_header[] = $word;
     }
 
     private function createOutput()
@@ -266,6 +274,31 @@ class Query
           echo 'SORTFOOT '.$word.PHP_EOL;
     }
 
+    private function createOutputHeadcleaned()
+    {
+        if (!empty($this->uncleaned_header))
+        {
+            echo PHP_EOL.'== Κεφαλίδα με σκουπίδια =='.PHP_EOL;
+            foreach ($this->uncleaned_header as $word)
+              echo '* [['.$word.']]'.PHP_EOL;
+        }
+
+        if (!empty($this->unsorted_header))
+        {
+            echo PHP_EOL.'== Κεφαλίδα χωρίς ταξινόμηση =='.PHP_EOL;
+            foreach ($this->unsorted_header as $word)
+              echo '* [['.$word.']]'.PHP_EOL;
+        }
+    }
+
+    private function createOutputHeadcleanedBot()
+    {
+        foreach ($this->uncleaned_header as $word)
+          echo 'CLEANHEAD '.$word.PHP_EOL;
+        foreach ($this->unsorted_header as $word)
+          echo 'SORTHEAD '.$word.PHP_EOL;
+    }
+
     private function help($error=false)
     {
         if ($error!==false)
@@ -285,6 +318,9 @@ COMMANDS
 
         footsorted
             Search for footers that have not been sorted correctly.
+
+        headcleaned
+            Search for headers that have not been cleaned yet.
 
         langsegs
             Search for language segments that have not been sorted

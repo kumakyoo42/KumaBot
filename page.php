@@ -48,11 +48,12 @@ unset($order);
 
 class Page
 {
-    final const CHECK_FOR_BROKEN_LANGS                  = 1;
-    final const CHECK_ORDER_OF_LANGS                    = 2;
-    final const CHECK_FOR_DISALLOWED_ITEMS_IN_LANGUAGES = 4;
-    final const CHECK_FOR_MAINHEADER_LANGS              = 8;
-    final const CHECK_FOOTER_SORTED                     = 16;
+    final const CHECK_FOR_BROKEN_LANGS                  = 1<<0;
+    final const CHECK_ORDER_OF_LANGS                    = 1<<1;
+    final const CHECK_FOR_DISALLOWED_ITEMS_IN_LANGUAGES = 1<<2;
+    final const CHECK_FOR_MAINHEADER_LANGS              = 1<<3;
+    final const CHECK_FOOTER_SORTED                     = 1<<4;
+    final const CHECK_HEADER_CLEANED                    = 1<<5;
 
     static private $order;
 
@@ -80,6 +81,7 @@ class Page
     public $disallowed_in_langs = array();
     public $mainheader_langs = array();
     public $footer_sorted = true;
+    public $header_sorted = true;
 
     public function __construct($word, $text)
     {
@@ -312,17 +314,96 @@ class Page
 
     private function checkPrefix()
     {
+        $found = false;
         if ($this->flags & self::CHECK_FOR_BROKEN_LANGS)
           foreach (self::$order as $l=>$_)
             if (strpos($this->prefix,'{{-'.$l.'-}}')!==false)
-              $this->broken_langs[] = array('',$l);
+            {
+                $found = true;
+                $this->broken_langs[] = array('',$l);
+            }
 
         if ($this->flags & self::CHECK_FOR_MAINHEADER_LANGS)
           if (preg_match('/^\s*==?[^=]+=+/',$this->prefix,$erg))
-            $this->mainheader_langs[] = '';
+          {
+              $found = true;
+              $this->mainheader_langs[] = '';
+          }
 
         if ($this->flags & self::CHECK_FOR_DISALLOWED_ITEMS_IN_LANGUAGES)
-          $this->checkDisallowedPrefixItems();
+          if ($this->checkDisallowedPrefixItems())
+            $found = true;
+
+        if (!$found && ($this->flags & self::CHECK_HEADER_CLEANED))
+          $this->checkPrefixCleaned();
+    }
+
+    private function checkPrefixCleaned()
+    {
+        $lines = explode("\n",$this->prefix);
+        foreach ($lines as $line)
+        {
+            $line = preg_replace('/'.chr(1).'[0-9]+'.chr(2).'/',' ',$line);
+            if (trim($line)==='') continue;
+
+            if (preg_match('/^\s*{{δείτε\|.*}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{also\|.*}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{voir\|.*}}\s*$/',$line)) continue;
+
+            if (preg_match('/^\s*{{μορφοποίηση.*}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{επιμέλεια.*}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{χρειάζεται.*}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{έλεγχος\|.*}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{έλεγχος}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{έλεγχος .*}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{επέκταση.*}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{προσχέδιο.*}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{αναθεώρηση.*}}\s*$/',$line)) continue;
+
+            if (preg_match('/^\s*{{delete.*}}\s*$/',$line)) continue;
+            if (preg_match('/^\s*{{διαγραφή.*}}\s*$/',$line)) continue;
+
+            if ($line=="{{title|vertical-lr}}") continue;
+
+            if ($this->word=='αμμοδοχείο' &&
+                $line==":''Για το αμμοδοχείο του [[Βικιλεξικό|Βικιλεξικού]] πηγαίνετε στο [[Βικιλεξικό:Αμμοδοχείο]]''")
+              continue;
+
+            $this->header_sorted = false;
+            return;
+        }
+
+        $stage = 0;
+        foreach ($lines as $line)
+        {
+            $line = preg_replace('/'.chr(1).'[0-9]+'.chr(2).'/',' ',$line);
+            if (trim($line)==='') continue;
+
+            if ($line=="{{title|vertical-lr}}")
+            {
+                if ($stage!=0)
+                {
+                    $this->header_sorted = 'bot';
+                    return;
+                }
+                $stage = 1;
+            }
+
+            if (str_starts_with($line,'{{δείτε|'))
+            {
+                if ($stage>1 && $this->word!='α')
+                {
+                    $this->header_sorted = 'bot';
+                    return;
+                }
+                $stage = 2;
+            }
+            if (str_starts_with($line,'{{also|') || str_starts_with($line,'{{voir|'))
+            {
+                $this->header_sorted = 'bot';
+                return;
+            }
+        }
     }
 
     private function checkLangs()
@@ -354,28 +435,46 @@ class Page
 
     private function checkDisallowedPrefixItems()
     {
-        $this->checkDisallowedItems($this->prefix);
+        return $this->checkDisallowedItems($this->prefix);
     }
 
     private function checkDisallowedLanguageItems($prefix=false)
     {
+        $found = false;
         foreach ($this->langs as list($ll,$t))
-          $this->checkDisallowedItems($t,$ll);
+          if ($this->checkDisallowedItems($t,$ll))
+            $found = true;
+        return $found;
     }
 
     private function checkDisallowedItems($text, $lang='')
     {
+        $found = false;
         if ($lang!=='')
         {
             if (strpos($text,'{{δείτε'))
-              $this->disallowed_in_langs['δείτε'][] = $lang;
+            {
+                $found = true;
+                $this->disallowed_in_langs['δείτε'][] = $lang;
+            }
             if (strpos($text,'{{also'))
-              $this->disallowed_in_langs['also'][] = $lang;
+            {
+                $found = true;
+                $this->disallowed_in_langs['also'][] = $lang;
+            }
         }
         if (strpos($text,'[[Κατηγορία:'))
-          $this->disallowed_in_langs['Κατηγορία'][] = $lang;
+        {
+            $found = true;
+            $this->disallowed_in_langs['Κατηγορία'][] = $lang;
+        }
         if (strpos($text,'{{κλείδα-ελλ}}'))
-          $this->disallowed_in_langs['κλείδα-ελλ'][] = $lang;
+        {
+            $found = true;
+            $this->disallowed_in_langs['κλείδα-ελλ'][] = $lang;
+        }
+
+        return $found;
     }
 
     private function checkOrderOfLangs()
