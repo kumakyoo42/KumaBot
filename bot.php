@@ -28,6 +28,7 @@ class Bot
 
     private $success;
     private $skipped;
+    private $unknown;
 
     public function readCredentials()
     {
@@ -143,7 +144,11 @@ class Bot
                 $wait = $this->doSpecialTask($param);
                 break;
              default:
-                $this->die('unknown command: '.$cmd);
+                $res = fopen('open','a');
+                fwrite($res,$cmd.' '.$param.PHP_EOL);
+                fclose($res);
+                $this->unknown++;
+                $wait = false;
                 break;
             }
 
@@ -476,6 +481,7 @@ class Bot
 
         $this->success = 0;
         $this->skipped = 0;
+        $this->unknown = 0;
     }
 
     public function writeFinishLog()
@@ -488,7 +494,10 @@ class Bot
         $text .= PHP_EOL; // mediawiki removes trailing whitespace
         $text .= ' =================================================================='.PHP_EOL;
         $text .= ' '.$this->success.' tasks processed successfully.'.PHP_EOL;
-        $text .= ' '.$this->skipped.' tasks skipped.'.PHP_EOL;
+        if ($this->skipped>0)
+          $text .= ' '.$this->skipped.' tasks skipped.'.PHP_EOL;
+        if ($this->unknown>0)
+          $text .= ' '.$this->unknown.' unknown tasks skipped.'.PHP_EOL;
         $text .= ' '.($this->abort===2?'Aborted':'Finished').' at '.date("r").'.'.PHP_EOL.PHP_EOL;
 
         $this->writePage($this->log_page, $id, $text, 'ενημέρωση των αρχείων καταγραφής');
