@@ -419,7 +419,7 @@ class Bot
             {
                 $this->log('write failed, retrying in 60 seconds...',true);
                 sleep(60);
-                writePage($word, $id, $text, $comment, false);
+                $this->writePage($word, $id, $text, $comment, false);
                 return;
             }
 
